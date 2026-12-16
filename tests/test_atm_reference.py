@@ -104,7 +104,7 @@ class _KeyedReader:
         return self._opt.get(key, bar_frame([]))
 
 
-def test_engine_records_spot_fallback_when_future_bar_is_unavailable():
+def test_engine_rejects_new_orders_when_future_bar_is_unavailable():
     times = [datetime(2025, 8, 1, 9, m, tzinfo=IST) for m in range(15, 20)]
     spot = bar_frame([(t, 25_010) for t in times])
     opt = bar_frame([(t, 100.0) for t in times])
@@ -120,9 +120,8 @@ def test_engine_records_spot_fallback_when_future_bar_is_unavailable():
     reader = _KeyedReader({"NSE_INDEX|Nifty 50": spot}, {"OPT1": opt})
     engine = BarEngine(cfg, reader, _StrikeCapturingResolver(D1))
     engine.run(BuyAtmCE())
-    trade = engine.portfolio.closed_trades[0]
-    assert trade.atm_reference == "spot_fallback"
-    assert trade.atm_reference_price == pytest.approx(25_010)
+    assert engine.portfolio.closed_trades == []
+    assert engine.portfolio.positions == {}
 
 
 class _StrikeCapturingResolver(FakeResolver):
