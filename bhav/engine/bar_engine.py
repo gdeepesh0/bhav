@@ -136,6 +136,10 @@ class BarEngine:
                     atm_ref = None
                     if futures is not None:
                         atm_ref = Context._price_at(futures, bar.timestamp)
+                    atm_ref_source = (
+                        "futures" if atm_ref is not None
+                        else ("spot_fallback" if self.cfg.atm_reference == "futures" else "spot")
+                    )
                     ctx = Context(
                         current_date=d,
                         current_bar=bar,
@@ -146,6 +150,7 @@ class BarEngine:
                         is_warmup=is_warmup,
                         allow_new_orders=not past_square_off,
                         atm_ref_price=atm_ref,
+                        atm_ref_source=atm_ref_source,
                     )
                     if first_ctx is None:
                         strategy.on_start(ctx)
