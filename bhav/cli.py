@@ -16,7 +16,7 @@ from bhav.ai import (
     claude_available,
     generate_strategy,
 )
-from bhav.data.cache import ParquetCache
+from bhav.data.cache import DEFAULT_CACHE_DIR, ParquetCache
 from bhav.data.excel_source import (
     DEFAULT_EXCEL_PATH,
     ExcelDataReader,
@@ -25,6 +25,7 @@ from bhav.data.excel_source import (
 )
 from bhav.data.futures import FuturesRoll, InstrumentMaster
 from bhav.data.instruments import InstrumentResolver
+from bhav.data.indstocks_client import IndstocksClient
 from bhav.data.reader import DataReader
 from bhav.data.underlyings import default_lot_size, futures_identity
 from bhav.data.upstox_client import UpstoxClient
@@ -59,8 +60,9 @@ def run(
     start: str = typer.Option(..., help="YYYY-MM-DD"),
     end: str = typer.Option(..., help="YYYY-MM-DD"),
     token: str | None = typer.Option(None, envvar="UPSTOX_TOKEN", help="Required unless --data-source excel."),
+    indstocks_token: str | None = typer.Option(None, envvar="INDSTOCKS_TOKEN", help="INDstocks access token; alternatively set INDSTOCKS_TOKEN."),
     data_source: str = typer.Option(
-        "upstox", help="'upstox' (live API, needs --token) or 'excel' (bundled offline NIFTY dataset, no token needed)."
+        "upstox", help="'upstox', 'indstocks' (historical spot + expired options), or 'excel'."
     ),
     excel_path: Path = typer.Option(
         DEFAULT_EXCEL_PATH, help="Only used with --data-source excel. Path to a workbook with Spot_1min/ATM_Options_1min sheets."
@@ -78,10 +80,12 @@ def run(
     out_dir: Path = typer.Option(Path("runs")),
 ) -> None:
     """Run a backtest and write results to `runs/<run_id>/`."""
-    if data_source not in ("upstox", "excel"):
-        raise typer.BadParameter("--data-source must be 'upstox' or 'excel'")
+    if data_source not in ("upstox", "indstocks", "excel"):
+        raise typer.BadParameter("--data-source must be 'upstox', 'indstocks' or 'excel'")
     if data_source == "upstox" and not token:
         raise typer.BadParameter("--token (or UPSTOX_TOKEN) is required for --data-source upstox")
+    if data_source == "indstocks" and not indstocks_token:
+        raise typer.BadParameter("--indstocks-token (or INDSTOCKS_TOKEN) is required for --data-source indstocks")
     if data_source == "excel" and underlying != "NSE_INDEX|Nifty 50":
         raise typer.BadParameter(
             "the bundled excel dataset is NIFTY 50 only; drop --underlying or use --data-source upstox"
@@ -89,9 +93,9 @@ def run(
     if atm_reference not in ("spot", "futures"):
         raise typer.BadParameter("--atm-reference must be 'spot' or 'futures'")
     if atm_reference == "futures":
-        if data_source == "excel":
+        if data_source in ("excel", "indstocks"):
             raise typer.BadParameter(
-                "--atm-reference futures needs live futures candles; not available in excel mode"
+                "--atm-reference futures is currently supported only by upstox mode"
             )
         if not futures_key and futures_identity(underlying) is None:
             raise typer.BadParameter(
@@ -126,6 +130,14 @@ def run(
     if data_source == "excel":
         source = ExcelDataSource(excel_path)
         portfolio = _run_with(ExcelDataReader(source), ExcelInstrumentResolver(source))
+    elif data_source == "indstocks":
+        # Keep provider caches separate: the same instrument key can exist in both feeds.
+        with IndstocksClient(indstocks_token) as client:
+            cache = ParquetCache(DEFAULT_CACHE_DIR / "indstocks")
+            portfolio = _run_with(
+                DataReader(client, cache),
+                InstrumentResolver(client, underlying),
+            )
     else:
         # Build the front-month roller when futures ATM is requested without a pinned key.
         futures_roll = None
