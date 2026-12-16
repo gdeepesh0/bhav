@@ -41,9 +41,13 @@ class ResultWriter:
                 "entry_price": t.entry_price,
                 "exit_price": t.exit_price,
                 "pnl_gross": t.pnl_gross,
+                "entry_costs": t.entry_costs,
+                "exit_costs": t.exit_costs,
                 "costs": t.costs,
                 "pnl_net": t.pnl_net,
                 "reason": t.reason,
+                "atm_reference": t.atm_reference,
+                "atm_reference_price": t.atm_reference_price,
             }
             for t in portfolio.closed_trades
         ]) if portfolio.closed_trades else pl.DataFrame()
