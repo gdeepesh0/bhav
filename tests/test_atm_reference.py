@@ -1,8 +1,8 @@
 """ATM reference price: spot by default, futures when configured.
 
 NIFTY options price off the future, so ATM chosen off raw spot is biased by the
-basis. These tests pin the plumbing: the strike is picked from the futures price
-when one is supplied, and falls back to spot otherwise.
+basis. These tests pin the plumbing: futures mode requires a futures candle
+before an order can be placed; it never silently falls back to spot.
 """
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
