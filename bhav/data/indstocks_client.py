@@ -6,7 +6,6 @@ import io
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, time as dt_time, timedelta
-from functools import lru_cache
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -36,8 +35,6 @@ def _underlying_symbol(key: str) -> str:
         "NIFTY 50": "NIFTY",
         "NIFTY BANK": "BANKNIFTY",
         "BANK NIFTY": "BANKNIFTY",
-        "NIFTY BANK": "BANKNIFTY",
-        "NIFTY BANK ": "BANKNIFTY",
         "NIFTY FIN SERVICE": "FINNIFTY",
         "NIFTY MID SELECT": "MIDCPNIFTY",
         "NIFTY NEXT 50": "NIFTYNXT50",
@@ -56,7 +53,7 @@ def _candles_as_rows(candles: list[dict] | None) -> list[list]:
     """Convert INDstocks {ts,o,h,l,c,v} rows to Bhav's canonical candle rows."""
     rows: list[list] = []
     for candle in candles or []:
-        stamp = datetime.fromtimestamp(int(candle["ts"]), tz=IST).isoformat()
+        stamp = datetime.fromtimestamp(int(candle["ts"]), tz=IST).strftime("%Y-%m-%dT%H:%M:%S")
         rows.append([
             stamp, candle["o"], candle["h"], candle["l"], candle["c"],
             candle.get("v", 0), 0,
