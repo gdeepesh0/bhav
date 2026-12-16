@@ -95,3 +95,80 @@ def test_get_index_candles_reports_missing_active_future(monkeypatch):
             date(2026, 12, 15),
         )
     client.close()
+
+
+
+def test_get_index_candles_routes_expired_future_symbol(monkeypatch):
+    from bhav.data.indstocks_client import IndstocksClient
+
+    client = IndstocksClient("test-token")
+    calls = []
+
+    def fake_json(path, params):
+        calls.append((path, params))
+        return {
+            "data": {
+                "NIFTY26NOV24FUT": {
+                    "candles": [
+                        {"ts": 1795502100, "o": 26000, "h": 26010, "l": 25990, "c": 26005, "v": 100}
+                    ]
+                }
+            }
+        }
+
+    monkeypatch.setattr(client, "_json", fake_json)
+    rows = client.get_index_candles(
+        "NIFTY26NOV24FUT", "1minute", date(2026, 11, 24), date(2026, 11, 24)
+    )
+
+    assert calls[0][0] == "/market/historical/expired/1minute"
+    assert calls[0][1]["trading-symbols"] == "NIFTY26NOV24FUT"
+    assert calls[0][1]["segment"] == "NFO"
+    assert rows[0][1:5] == [26000, 26010, 25990, 26005]
+    client.close()
+
+
+def test_get_futures_contracts_combines_expired_and_active_contracts(monkeypatch):
+    from bhav.data.indstocks_client import IndstocksClient
+
+    client = IndstocksClient("test-token")
+    calls = []
+
+    def fake_json(path, params):
+        calls.append((path, params))
+        if path == "/market/instruments/expired/search":
+            return {
+                "data": {
+                    "count": 2,
+                    "instruments": [
+                        {"trading_symbol": "NIFTY26JUN30FUT", "expiry": "2026-06-30"},
+                        {"trading_symbol": "NIFTY26JUL28FUT", "expiry": "2026-07-28"},
+                    ],
+                }
+            }
+        if path == "/market/instruments/search":
+            return {
+                "data": {
+                    "count": 1,
+                    "instruments": [
+                        {"security_id": "58875", "trading_symbol": "NIFTY26DEC29FUT",
+                         "expiry": "2026-12-29"}
+                    ],
+                }
+            }
+        raise AssertionError(path)
+
+    monkeypatch.setattr(client, "_json", fake_json)
+    contracts = client.get_futures_contracts(
+        "NSE_INDEX|Nifty 50", date(2026, 6, 1), date(2026, 11, 30)
+    )
+
+    assert contracts == [
+        (date(2026, 6, 30), "NIFTY26JUN30FUT"),
+        (date(2026, 7, 28), "NIFTY26JUL28FUT"),
+        (date(2026, 12, 29), "NFO_58875"),
+    ]
+    assert calls[0][0] == "/market/instruments/expired/search"
+    assert calls[0][1]["instrument_type"] == "FUTIDX"
+    assert calls[1][0] == "/market/instruments/search"
+    client.close()
