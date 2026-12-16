@@ -93,6 +93,15 @@ $env:UPSTOX_TOKEN = "your_token"
 bhav run examples/orb_v1.py --start 2025-08-01 --end 2025-11-30
 ```
 
+With INDstocks (experimental; currently spot-based ATM selection):
+
+```bash
+export INDSTOCKS_TOKEN="your_token"
+bhav run examples/orb_v1.py --start 2026-11-01 --end 2026-11-30 --data-source indstocks --underlying "NSE_INDEX|Nifty 50"
+```
+
+For BANKNIFTY, use `--underlying "NSE_INDEX|Nifty Bank"`. The adapter resolves the index security ID from INDstocks' index master and discovers expired option contracts by expiry. Keep the token in your local environment; do not commit it.
+
 Or with no broker account at all, using the bundled sample dataset:
 
 ```powershell
@@ -202,7 +211,7 @@ Pass `--lot-size 0` (CLI) or leave lot size on auto (UI) to use this table autom
 
 ## How it works
 
-1. Provider clients implement the same candle/contract interface: `UpstoxClient` wraps Upstox's historical endpoints; experimental `IndstocksClient` uses INDstocks index-master, historical-candle, expired-expiries, expired-contracts and expired-candle endpoints. The Upstox client wraps: `historical-candle` (spot), `expired-instruments/expiries`, `expired-instruments/option/contract`, `expired-instruments/historical-candle` (expired option premiums).
+1. Provider clients implement the same candle/contract interface. `UpstoxClient` wraps Upstox's spot, expired-expiry, option-contract and expired-option-candle endpoints. Experimental `IndstocksClient` uses INDstocks' index master, historical candles, expired expiries, expired contracts and expired-contract candles.
 2. `bhav.data.cache.ParquetCache` caches every candle series to `~/.bhav/cache`, keyed by instrument + interval + date, always sorted ascending by timestamp.
 3. `bhav.engine.bar_engine.BarEngine` replays 1-minute bars in order, calling your strategy's lifecycle hooks, optionally preceded by `warmup_days` of no-op replay so lookback state is built before live trading starts.
 4. `bhav.engine.portfolio.Portfolio` tracks positions and realized trades, applying `bhav.engine.costs.IndianCostModel` on every fill.
