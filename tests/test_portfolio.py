@@ -3,7 +3,7 @@ from datetime import datetime
 
 import pytest
 
-from bhav.engine.costs import CostModel, IndianCostModel
+from bhav.engine.costs import CostBreakdown, CostModel, IndianCostModel
 from bhav.engine.portfolio import OppositeSideError, Portfolio
 
 
@@ -43,6 +43,37 @@ def test_same_key_cash_and_equity_consistent():
     # all premium paid must come back through the close; only costs are lost
     expected_cash = 100_000 - 65 * 100 - 65 * 110 + 130 * 120 - total_costs
     assert p.cash == pytest.approx(expected_cash)
+
+
+class FixedCostModel(NoFrictionModel):
+    def costs(self, price, qty, is_buy, exercised_itm=False):
+        return CostBreakdown(brokerage=5.0)
+
+
+def test_trade_net_pnl_includes_entry_and_exit_costs():
+    p = _pf(cost_model=FixedCostModel())
+    p.open(instrument_key="K", symbol="S", qty=65, price=100.0, ts=TS)
+    trade = p.close("K", 120.0, TS)
+    assert trade.entry_costs == pytest.approx(5.0)
+    assert trade.exit_costs == pytest.approx(5.0)
+    assert trade.costs == pytest.approx(10.0)
+    assert trade.pnl_net == pytest.approx(trade.pnl_gross - 10.0)
+    assert p.total_costs == pytest.approx(10.0)
+    assert p.cash - p.starting_capital == pytest.approx(trade.pnl_net)
+
+
+def test_partial_close_allocates_entry_costs_proportionally():
+    p = _pf(cost_model=FixedCostModel())
+    p.open(instrument_key="K", symbol="S", qty=130, price=100.0, ts=TS)
+    first = p.close("K", 110.0, TS, qty=65)
+    second = p.close("K", 110.0, TS)
+    assert first.entry_costs == pytest.approx(2.5)
+    assert second.entry_costs == pytest.approx(2.5)
+    assert first.costs == pytest.approx(7.5)
+    assert second.costs == pytest.approx(7.5)
+    assert first.pnl_net + second.pnl_net == pytest.approx(
+        p.cash - p.starting_capital
+    )
 
 
 def test_opposite_side_open_rejected():
