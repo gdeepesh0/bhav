@@ -62,10 +62,10 @@ def _candles_as_rows(candles: list[dict] | None) -> list[list]:
 
 
 class IndstocksClient:
-    """Thin authenticated client for INDstocks spot-index and expired-option candles.
+    """Thin authenticated client for INDstocks spot, futures and option candles.
 
-    INDstocks uses NIDX_<security_id> for live index candles and stable
-    trading_symbol values for expired derivative candles.
+    INDstocks uses NIDX_<security_id> for live index candles, NFO_/BFO_ security
+    IDs for active derivatives, and trading_symbol values for expired derivatives.
     """
 
     def __init__(
@@ -154,7 +154,13 @@ class IndstocksClient:
     def get_index_candles(
         self, instrument_key: str, interval: str, from_date: date, to_date: date
     ) -> list[list]:
-        code = self._index_code(instrument_key)
+        # Active NSE/BSE derivative contracts use their security IDs directly.
+        # Spot indices still need to be resolved through the source=index master.
+        code = instrument_key.strip()
+        is_derivative = code.startswith(("NFO_", "BFO_"))
+        if not is_derivative:
+            code = self._index_code(instrument_key)
+
         payload = self._json(
             f"/market/historical/{interval}",
             {
@@ -166,7 +172,10 @@ class IndstocksClient:
         item = payload.get("data", {}).get(code)
         if item is None:
             errors = payload.get("errors", {})
-            raise IndstocksError(f"No index candle data for {code}: {errors.get(code, errors)}")
+            instrument_type = "derivative" if is_derivative else "index"
+            raise IndstocksError(
+                f"No {instrument_type} candle data for {code}: {errors.get(code, errors)}"
+            )
         return _candles_as_rows(item.get("candles"))
 
     def get_expired_expiries(self, underlying_key: str) -> list[date]:
