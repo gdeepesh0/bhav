@@ -129,8 +129,15 @@ def test_get_index_candles_routes_expired_future_symbol(monkeypatch):
 
 
 def test_get_futures_contracts_combines_expired_and_active_contracts(monkeypatch):
+    import bhav.data.indstocks_client as client_module
     from bhav.data.indstocks_client import IndstocksClient
 
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 16, tzinfo=tz)
+
+    monkeypatch.setattr(client_module, "datetime", FrozenDateTime)
     client = IndstocksClient("test-token")
     calls = []
 
