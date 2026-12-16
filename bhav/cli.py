@@ -63,7 +63,7 @@ def run(
     indstocks_token: str | None = typer.Option(None, envvar="INDSTOCKS_TOKEN", help="INDstocks access token; alternatively set INDSTOCKS_TOKEN."),
     data_source: str = typer.Option(
         "upstox",
-        help="'upstox', 'indstocks' (historical spot, active futures + options), or 'excel'.",
+        help="'upstox', 'indstocks' (historical spot, expired/active futures + options), or 'excel'.",
     ),
     excel_path: Path = typer.Option(
         DEFAULT_EXCEL_PATH, help="Only used with --data-source excel. Path to a workbook with Spot_1min/ATM_Options_1min sheets."
