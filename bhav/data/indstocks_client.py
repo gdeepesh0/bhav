@@ -212,6 +212,7 @@ class IndstocksClient:
         expired_to = min(end_date + timedelta(days=45), today - timedelta(days=1))
         if start_date <= expired_to:
             page = 1
+            rows_seen = 0
             while True:
                 payload = self._json(
                     "/market/instruments/expired/search",
@@ -227,6 +228,7 @@ class IndstocksClient:
                 )
                 page_data = payload.get("data", {})
                 batch = page_data.get("instruments", [])
+                rows_seen += len(batch)
                 for item in batch:
                     expiry_raw = item.get("expiry")
                     trading_symbol = item.get("trading_symbol")
@@ -234,8 +236,8 @@ class IndstocksClient:
                         expiry = date.fromisoformat(expiry_raw)
                         if expiry >= start_date:
                             contracts[expiry] = trading_symbol
-                count = int(page_data.get("count", len(contracts)))
-                if not batch or len(contracts) >= count:
+                count = int(page_data.get("count", rows_seen))
+                if not batch or rows_seen >= count:
                     break
                 page += 1
 
