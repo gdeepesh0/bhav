@@ -17,6 +17,9 @@ class Position:
     is_option: bool = False
     strike: int | None = None
     option_type: str | None = None
+    entry_costs: float = 0.0
+    atm_reference: str | None = None
+    atm_reference_price: float | None = None
 
     def mtm(self, mark: float) -> float:
         return (mark - self.avg_price) * self.qty
@@ -36,6 +39,10 @@ class Trade:
     pnl_net: float
     reason: str
     tags: dict = field(default_factory=dict)
+    entry_costs: float = 0.0
+    exit_costs: float = 0.0
+    atm_reference: str | None = None
+    atm_reference_price: float | None = None
 
 
 class OppositeSideError(ValueError):
@@ -72,6 +79,8 @@ class Portfolio:
         is_option: bool = False,
         strike: int | None = None,
         option_type: str | None = None,
+        atm_reference: str | None = None,
+        atm_reference_price: float | None = None,
     ) -> Position:
         is_buy = qty > 0
         fill = self.cost_model.fill_price(price, is_buy=is_buy)
@@ -90,6 +99,8 @@ class Portfolio:
                 existing.avg_price * existing.qty + fill * qty
             ) / total_qty
             existing.qty = total_qty
+            existing.entry_costs += cb.total
+            # Keep the first entry's reference metadata for the blended position.
             return existing
         pos = Position(
             instrument_key=instrument_key,
@@ -100,6 +111,9 @@ class Portfolio:
             is_option=is_option,
             strike=strike,
             option_type=option_type,
+            entry_costs=cb.total,
+            atm_reference=atm_reference,
+            atm_reference_price=atm_reference_price,
         )
         self.positions[instrument_key] = pos
         return pos
@@ -141,6 +155,8 @@ class Portfolio:
         self.cash += fill * close_qty + (-cb.total)
         self._total_costs += cb.total
         pnl_gross = (fill - pos.avg_price) * close_qty
+        entry_cost_alloc = pos.entry_costs * abs(close_qty) / abs(pos.qty)
+        total_trade_costs = entry_cost_alloc + cb.total
         trade = Trade(
             symbol=pos.symbol,
             instrument_key=instrument_key,
@@ -150,15 +166,20 @@ class Portfolio:
             entry_price=pos.avg_price,
             exit_price=fill,
             pnl_gross=pnl_gross,
-            costs=cb.total,
-            pnl_net=pnl_gross - cb.total,
+            costs=total_trade_costs,
+            pnl_net=pnl_gross - total_trade_costs,
             reason=reason,
+            entry_costs=entry_cost_alloc,
+            exit_costs=cb.total,
+            atm_reference=pos.atm_reference,
+            atm_reference_price=pos.atm_reference_price,
         )
         self.closed_trades.append(trade)
         if remainder == 0:
             del self.positions[instrument_key]
         else:
             pos.qty = remainder
+            pos.entry_costs -= entry_cost_alloc
         return trade
 
     def mark(self, ts: datetime, marks: dict[str, float]) -> float:
