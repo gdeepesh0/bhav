@@ -59,7 +59,8 @@ Open-source with provider adapters for historical market data. Upstox remains th
 
 - Python 3.11+
 - Node.js 20+ (only needed for the frontend)
-- To backtest with Upstox: an Upstox Pro account with historical data API access and an access token.\n- To backtest with INDstocks (experimental CLI path): an INDstocks API account with historical data access and an access token.
+- To backtest with Upstox: an Upstox Pro account with historical data API access and an access token.
+- To backtest with INDstocks (experimental CLI path): an INDstocks API account with historical data access and an access token.
 - To try Bhav without a broker account: nothing extra. Use `--data-source excel` (CLI) or "Sample data" (web UI) to run against the bundled NIFTY dataset
 
 ## Install
