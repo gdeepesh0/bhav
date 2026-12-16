@@ -30,7 +30,6 @@ def test_indstocks_candles_convert_to_bhav_rows():
     assert rows[0][0].endswith("T09:15:00")
 
 
-
 def test_get_index_candles_routes_active_future_key_directly(monkeypatch):
     from bhav.data.indstocks_client import IndstocksClient
 
@@ -82,7 +81,11 @@ def test_get_index_candles_reports_missing_active_future(monkeypatch):
     from bhav.data.indstocks_client import IndstocksClient, IndstocksError
 
     client = IndstocksClient("test-token")
-    monkeypatch.setattr(client, "_json", lambda *_: {"data": {}, "errors": {"NFO_58875": "not found"}})
+    monkeypatch.setattr(
+        client,
+        "_json",
+        lambda *_: {"data": {}, "errors": {"NFO_58875": "not found"}},
+    )
 
     with pytest.raises(IndstocksError, match="No derivative candle data for NFO_58875"):
         client.get_index_candles(
