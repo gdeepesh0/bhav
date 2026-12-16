@@ -59,7 +59,7 @@ def run(
     strategy_path: Path = typer.Argument(..., help="Path to a Python file with `strategy = MyStrategy()`"),
     start: str = typer.Option(..., help="YYYY-MM-DD"),
     end: str = typer.Option(..., help="YYYY-MM-DD"),
-    token: str | None = typer.Option(None, envvar="UPSTOX_TOKEN", help="Required unless --data-source excel."),
+    token: str | None = typer.Option(None, envvar="UPSTOX_TOKEN", help="Upstox token; use INDSTOCKS_TOKEN for the INDstocks source."),
     indstocks_token: str | None = typer.Option(None, envvar="INDSTOCKS_TOKEN", help="INDstocks access token; alternatively set INDSTOCKS_TOKEN."),
     data_source: str = typer.Option(
         "upstox", help="'upstox', 'indstocks' (historical spot + expired options), or 'excel'."
