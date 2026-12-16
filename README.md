@@ -111,7 +111,7 @@ bhav run examples/orb_v1.py --start 2025-08-01 --end 2025-11-30 --data-source ex
 Useful flags:
 
 ```
---underlying "NSE_INDEX|Nifty 50"   # default; see lot-size table below for others (upstox mode only)
+--underlying "NSE_INDEX|Nifty 50"   # default; see lot-size table below for other supported indices
 --capital 500000                    # starting capital, default 500000
 --lot-size 0                        # 0 = auto-lookup per underlying, or set explicitly
 --warmup-days 3                     # pre-window replay so lookback strategies have history from day 1
