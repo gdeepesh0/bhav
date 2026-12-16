@@ -35,6 +35,8 @@ def _underlying_symbol(key: str) -> str:
     aliases = {
         "NIFTY 50": "NIFTY",
         "NIFTY BANK": "BANKNIFTY",
+        "BANK NIFTY": "BANKNIFTY",
+        "NIFTY BANK": "BANKNIFTY",
         "NIFTY BANK ": "BANKNIFTY",
         "NIFTY FIN SERVICE": "FINNIFTY",
         "NIFTY MID SELECT": "MIDCPNIFTY",
