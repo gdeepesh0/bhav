@@ -62,7 +62,7 @@ def run(
     token: str | None = typer.Option(None, envvar="UPSTOX_TOKEN", help="Upstox token; use INDSTOCKS_TOKEN for the INDstocks source."),
     indstocks_token: str | None = typer.Option(None, envvar="INDSTOCKS_TOKEN", help="INDstocks access token; alternatively set INDSTOCKS_TOKEN."),
     data_source: str = typer.Option(
-        "upstox", help="'upstox', 'indstocks' (historical spot + expired options), or 'excel'."
+        "upstox", help="'upstox', 'indstocks' (historical spot, active futures + options), or 'excel'."
     ),
     excel_path: Path = typer.Option(
         DEFAULT_EXCEL_PATH, help="Only used with --data-source excel. Path to a workbook with Spot_1min/ATM_Options_1min sheets."
@@ -75,7 +75,7 @@ def run(
         "spot", help="What price picks the ATM strike: 'spot' (default) or 'futures'. NIFTY options price off the future; 'futures' removes the spot-vs-future basis bias."
     ),
     futures_key: str | None = typer.Option(
-        None, help="Pin a specific future for --atm-reference futures. Omit to auto-roll the front-month contract per day (upstox mode only)."
+        None, help="Pin a future for --atm-reference futures. INDstocks requires an NFO_/BFO_ key; Upstox can auto-roll when omitted."
     ),
     out_dir: Path = typer.Option(Path("runs")),
 ) -> None:
@@ -93,11 +93,22 @@ def run(
     if atm_reference not in ("spot", "futures"):
         raise typer.BadParameter("--atm-reference must be 'spot' or 'futures'")
     if atm_reference == "futures":
-        if data_source in ("excel", "indstocks"):
+        if data_source == "excel":
             raise typer.BadParameter(
-                "--atm-reference futures is currently supported only by upstox mode"
+                "--atm-reference futures is not supported by excel mode"
             )
-        if not futures_key and futures_identity(underlying) is None:
+        if data_source == "indstocks":
+            if not futures_key:
+                raise typer.BadParameter(
+                    "INDstocks futures mode requires an explicit --futures-key "
+                    "(for example, NFO_<security_id>); auto-roll is not supported"
+                )
+            if not futures_key.startswith(("NFO_", "BFO_")):
+                raise typer.BadParameter(
+                    "INDstocks --futures-key must be an active NFO_<security_id> "
+                    "or BFO_<security_id> contract key"
+                )
+        elif not futures_key and futures_identity(underlying) is None:
             raise typer.BadParameter(
                 f"--atm-reference futures can't auto-roll {underlying} (no futures mapping); "
                 "pass --futures-key explicitly"
