@@ -78,8 +78,8 @@ def run(
     futures_key: str | None = typer.Option(
         None,
         help=(
-            "Pin a future for --atm-reference futures. INDstocks requires an "
-            "NFO_/BFO_ key; Upstox can auto-roll when omitted."
+            "Pin an active future for --atm-reference futures. When omitted, "
+            "INDstocks and Upstox auto-roll the front-month contract."
         ),
     ),
     out_dir: Path = typer.Option(Path("runs")),
@@ -102,12 +102,7 @@ def run(
             raise typer.BadParameter(
                 "--atm-reference futures is not supported by excel mode"
             )
-        if data_source == "indstocks":
-            if not futures_key:
-                raise typer.BadParameter(
-                    "INDstocks futures mode requires an explicit --futures-key "
-                    "(for example, NFO_<security_id>); auto-roll is not supported"
-                )
+        if data_source == "indstocks" and futures_key:
             if not futures_key.startswith(("NFO_", "BFO_")):
                 raise typer.BadParameter(
                     "INDstocks --futures-key must be an active NFO_<security_id> "
@@ -150,9 +145,20 @@ def run(
         # Keep provider caches separate: the same instrument key can exist in both feeds.
         with IndstocksClient(indstocks_token) as client:
             cache = ParquetCache(DEFAULT_CACHE_DIR / "indstocks")
+            futures_roll = None
+            if atm_reference == "futures" and not futures_key:
+                contracts = client.get_futures_contracts(
+                    underlying, date.fromisoformat(start), date.fromisoformat(end)
+                )
+                futures_roll = FuturesRoll(contracts)
+                console.print(
+                    f"[dim]Auto-rolling INDstocks {underlying.rsplit('|', 1)[-1]} "
+                    f"index futures ({len(contracts)} contracts).[/dim]"
+                )
             portfolio = _run_with(
                 DataReader(client, cache),
                 InstrumentResolver(client, underlying),
+                futures_roll=futures_roll,
             )
     else:
         # Build the front-month roller when futures ATM is requested without a pinned key.
