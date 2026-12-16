@@ -189,6 +189,15 @@ class IndstocksClient:
             )
             expiries.update(date.fromisoformat(value) for value in payload.get("data", []) if value)
             cursor = end + timedelta(days=1)
+        # Include still-trading expiries as well, so recent backtests can select
+        # contracts that have not expired yet.
+        upcoming = self._json(
+            "/market/instruments/expiries",
+            {"underlying": symbol, "segment": "DERIVATIVE"},
+        )
+        expiries.update(
+            date.fromisoformat(value) for value in upcoming.get("data", []) if value
+        )
         result = sorted(expiries)
         self._expiry_cache[symbol] = result
         return result
@@ -196,25 +205,54 @@ class IndstocksClient:
     def get_expired_contracts(
         self, underlying_key: str, expiry: date
     ) -> list[OptionContract]:
-        payload = self._json(
-            "/market/instruments/expired/contracts",
-            {
-                "underlying": _underlying_symbol(underlying_key),
-                "segment": "DERIVATIVE",
-                "expiry": expiry.isoformat(),
-                "instrument_type": "OPTIDX",
-            },
-        )
+        symbol = _underlying_symbol(underlying_key)
+        if expiry < datetime.now(IST).date():
+            payload = self._json(
+                "/market/instruments/expired/contracts",
+                {
+                    "underlying": symbol,
+                    "segment": "DERIVATIVE",
+                    "expiry": expiry.isoformat(),
+                    "instrument_type": "OPTIDX",
+                },
+            )
+            raw_contracts = payload.get("data", [])
+            is_expired = True
+        else:
+            raw_contracts = []
+            page = 1
+            while True:
+                payload = self._json(
+                    "/market/instruments/search",
+                    {
+                        "underlying": symbol,
+                        "segment": "DERIVATIVE",
+                        "instrument_type": "OPTIDX",
+                        "expiry": expiry.isoformat(),
+                        "page": page,
+                        "page_size": 100,
+                    },
+                )
+                page_data = payload.get("data", {})
+                batch = page_data.get("instruments", [])
+                raw_contracts.extend(batch)
+                if len(raw_contracts) >= int(page_data.get("count", len(raw_contracts))) or not batch:
+                    break
+                page += 1
+            is_expired = False
+
         contracts: list[OptionContract] = []
-        for item in payload.get("data", []):
+        for item in raw_contracts:
             option_type = item.get("option_type")
-            symbol = item.get("trading_symbol")
+            contract_symbol = item.get("trading_symbol")
+            security_id = item.get("security_id")
             strike = item.get("strike_price")
-            if option_type not in ("CE", "PE") or not symbol or strike is None:
+            instrument_key = contract_symbol if is_expired else (f"NFO_{security_id}" if security_id else None)
+            if option_type not in ("CE", "PE") or not instrument_key or strike is None:
                 continue
             contracts.append(
                 OptionContract(
-                    instrument_key=symbol,
+                    instrument_key=instrument_key,
                     strike=int(float(strike)),
                     option_type=option_type,
                     expiry=date.fromisoformat(item.get("expiry", expiry.isoformat())),
@@ -225,16 +263,28 @@ class IndstocksClient:
     def get_expired_option_candles(
         self, expired_key: str, interval: str, from_date: date, to_date: date
     ) -> list[list]:
-        payload = self._json(
-            f"/market/historical/expired/{interval}",
-            {
-                "trading-symbols": expired_key,
-                "start_time": _epoch_ms(from_date),
-                "end_time": _epoch_ms(to_date + timedelta(days=1)),
-                "segment": "NFO",
-            },
-        )
-        item = payload.get("data", {}).get(expired_key)
+        if expired_key.startswith("NFO_"):
+            lookup_key = expired_key
+            payload = self._json(
+                f"/market/historical/{interval}",
+                {
+                    "scrip-codes": expired_key,
+                    "start_time": _epoch_ms(from_date),
+                    "end_time": _epoch_ms(to_date + timedelta(days=1)),
+                },
+            )
+        else:
+            lookup_key = expired_key
+            payload = self._json(
+                f"/market/historical/expired/{interval}",
+                {
+                    "trading-symbols": expired_key,
+                    "start_time": _epoch_ms(from_date),
+                    "end_time": _epoch_ms(to_date + timedelta(days=1)),
+                    "segment": "NFO",
+                },
+            )
+        item = payload.get("data", {}).get(lookup_key)
         if item is None:
             return []
         return _candles_as_rows(item.get("candles"))
