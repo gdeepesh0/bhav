@@ -40,6 +40,7 @@ class Context:
         is_warmup: bool = False,
         allow_new_orders: bool = True,
         atm_ref_price: float | None = None,
+        atm_ref_source: str = "spot",
     ) -> None:
         self.date = current_date
         self.bar = current_bar
@@ -50,6 +51,7 @@ class Context:
         self.is_warmup = is_warmup
         self.allow_new_orders = allow_new_orders
         self._atm_ref_price = atm_ref_price
+        self.atm_ref_source = atm_ref_source
 
     def spot(self) -> float:
         return self.bar.close
@@ -78,7 +80,8 @@ class Context:
         exp = expiry or self.resolver.nearest_expiry(self.date)
         if exp is None:
             return None
-        atm = self.resolver.atm_strike(self.atm_reference_price())
+        atm_ref_price = self.atm_reference_price()
+        atm = self.resolver.atm_strike(atm_ref_price)
         strike = atm + strike_offset * self.resolver.atm_step
         resolved = self.resolver.resolve(exp, strike, option_type, on_date=self.date)
         if resolved is None:
@@ -102,6 +105,8 @@ class Context:
             is_option=True,
             strike=resolved.contract.strike,
             option_type=option_type,
+            atm_reference=self.atm_ref_source,
+            atm_reference_price=atm_ref_price,
         )
         return resolved.contract.instrument_key
 
