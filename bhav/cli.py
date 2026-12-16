@@ -188,6 +188,9 @@ def run(
             "data_source": data_source,
             "underlying": underlying,
             "warmup_days": warmup_days,
+            "atm_reference": atm_reference,
+            "futures_key": futures_key,
+            "futures_auto": futures_roll is not None if data_source == "upstox" else False,
         },
     )
     _print_summary(metrics)
