@@ -128,7 +128,9 @@ class IndstocksClient:
             rows = list(reader)
             # Index master is positional: EXCH, index name, SECURITY_ID.
             self._index_codes = {
-                row[1].strip().upper(): f"NIDX_{row[2].strip()}"
+                row[1].strip().upper(): (
+                    f"{'NIDX' if row[0].strip().upper() == 'NSE' else 'BIDX'}_{row[2].strip()}"
+                )
                 for row in rows[1:]
                 if len(row) >= 3 and row[2].strip()
             }
@@ -172,7 +174,7 @@ class IndstocksClient:
         if symbol in self._expiry_cache:
             return self._expiry_cache[symbol]
         # INDstocks limits this endpoint to a one-year window per request.
-        today = date.today()
+        today = datetime.now(IST).date()
         first = today - timedelta(days=365 * 5)
         expiries: set[date] = set()
         cursor = first
@@ -247,7 +249,11 @@ class IndstocksClient:
             contract_symbol = item.get("trading_symbol")
             security_id = item.get("security_id")
             strike = item.get("strike_price")
-            instrument_key = contract_symbol if is_expired else (f"NFO_{security_id}" if security_id else None)
+            is_bse = symbol in ("SENSEX", "BANKEX", "SENSEX50")
+            instrument_key = (
+                contract_symbol if is_expired
+                else (f"{'BFO' if is_bse else 'NFO'}_{security_id}" if security_id else None)
+            )
             if option_type not in ("CE", "PE") or not instrument_key or strike is None:
                 continue
             contracts.append(
@@ -263,7 +269,8 @@ class IndstocksClient:
     def get_expired_option_candles(
         self, expired_key: str, interval: str, from_date: date, to_date: date
     ) -> list[list]:
-        if expired_key.startswith("NFO_"):
+        segment = "BFO" if expired_key.startswith(("BFO_", "SENSEX", "BANKEX")) else "NFO"
+        if expired_key.startswith(("NFO_", "BFO_")):
             lookup_key = expired_key
             payload = self._json(
                 f"/market/historical/{interval}",
@@ -281,7 +288,7 @@ class IndstocksClient:
                     "trading-symbols": expired_key,
                     "start_time": _epoch_ms(from_date),
                     "end_time": _epoch_ms(to_date + timedelta(days=1)),
-                    "segment": "NFO",
+                    "segment": segment,
                 },
             )
         item = payload.get("data", {}).get(lookup_key)
