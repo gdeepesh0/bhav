@@ -62,7 +62,8 @@ def run(
     token: str | None = typer.Option(None, envvar="UPSTOX_TOKEN", help="Upstox token; use INDSTOCKS_TOKEN for the INDstocks source."),
     indstocks_token: str | None = typer.Option(None, envvar="INDSTOCKS_TOKEN", help="INDstocks access token; alternatively set INDSTOCKS_TOKEN."),
     data_source: str = typer.Option(
-        "upstox", help="'upstox', 'indstocks' (historical spot, active futures + options), or 'excel'."
+        "upstox",
+        help="'upstox', 'indstocks' (historical spot, active futures + options), or 'excel'.",
     ),
     excel_path: Path = typer.Option(
         DEFAULT_EXCEL_PATH, help="Only used with --data-source excel. Path to a workbook with Spot_1min/ATM_Options_1min sheets."
@@ -75,7 +76,11 @@ def run(
         "spot", help="What price picks the ATM strike: 'spot' (default) or 'futures'. NIFTY options price off the future; 'futures' removes the spot-vs-future basis bias."
     ),
     futures_key: str | None = typer.Option(
-        None, help="Pin a future for --atm-reference futures. INDstocks requires an NFO_/BFO_ key; Upstox can auto-roll when omitted."
+        None,
+        help=(
+            "Pin a future for --atm-reference futures. INDstocks requires an "
+            "NFO_/BFO_ key; Upstox can auto-roll when omitted."
+        ),
     ),
     out_dir: Path = typer.Option(Path("runs")),
 ) -> None:
