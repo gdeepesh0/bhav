@@ -87,6 +87,9 @@ def test_engine_picks_strike_from_futures_price():
     engine.run(BuyAtmCE())
     # the resolver recorded the strike it was asked to resolve
     assert engine.resolver.last_strike == 25_150
+    trade = engine.portfolio.closed_trades[0]
+    assert trade.atm_reference == "futures"
+    assert trade.atm_reference_price == pytest.approx(25_140)
 
 
 class _KeyedReader:
