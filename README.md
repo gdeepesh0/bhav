@@ -26,7 +26,7 @@
 
 </div>
 
-Open-source and built specifically around Upstox's historical-data endpoints — expired option chains included, so you can backtest premiums for contracts that expired months or years ago, not just currently-listed ones.
+Open-source with provider adapters for historical market data. Upstox remains the original data source; an experimental INDstocks CLI adapter is being added for index spot candles and expired option contracts.
 
 - Bar-by-bar simulation on 1-minute NIFTY/BANKNIFTY/SENSEX (and other index) spot + option chain data
 - Strategy API modeled on lifecycle hooks (`on_bar`, `on_day_start`, `on_day_end`, ...) — write plain Python, get deterministic Parquet output
@@ -45,7 +45,7 @@ Open-source and built specifically around Upstox's historical-data endpoints —
 
 ## Status
 
-**v0.2.** Multi-leg strategies now work: CE+PE combinations (straddles, strangles) and same-side multi-strike spreads (verticals, iron condors, ratios) in live Upstox mode — and offline wherever the bundled workbook carries a strike chain. Margin/SPAN modeling and multi-underlying portfolios are still to come. Upstox-only for live data; more brokers (Zerodha Kite, Angel One, Fyers, ...) are on the roadmap — the data layer (`bhav/data/upstox_client.py`) is a single swappable client, so adding another broker means implementing the same 4-endpoint interface, not touching the engine.
+**v0.2 + experimental INDstocks adapter.** Multi-leg strategies now work: CE+PE combinations (straddles, strangles) and same-side multi-strike spreads. The INDstocks adapter currently targets CLI backtests using index spot candles and expired option candles; futures-based ATM selection and the web UI remain Upstox-only for now. Margin/SPAN modeling and multi-underlying portfolios are still to come. Treat the INDstocks path as experimental until it has been validated against live account data.
 
 ### New in v0.2
 
@@ -59,7 +59,7 @@ Open-source and built specifically around Upstox's historical-data endpoints —
 
 - Python 3.11+
 - Node.js 20+ (only needed for the frontend)
-- To backtest with live/full data: an Upstox Pro account with historical data API access, and an access token (expires daily around 03:30 IST — generate a fresh one each session)
+- To backtest with Upstox: an Upstox Pro account with historical data API access and an access token.\n- To backtest with INDstocks (experimental CLI path): an INDstocks API account with historical data access and an access token.
 - To try Bhav without a broker account: nothing extra. Use `--data-source excel` (CLI) or "Sample data" (web UI) to run against the bundled NIFTY dataset
 
 ## Install
@@ -106,7 +106,7 @@ Useful flags:
 --capital 500000                    # starting capital, default 500000
 --lot-size 0                        # 0 = auto-lookup per underlying, or set explicitly
 --warmup-days 3                     # pre-window replay so lookback strategies have history from day 1
---data-source upstox|excel          # default upstox; excel = bundled offline NIFTY dataset, no token needed
+--data-source upstox|indstocks|excel # INDstocks is experimental and CLI-only; excel needs no token
 --excel-path path/to/file.xlsx      # only with --data-source excel; defaults to sample_data/nifty_1y_1min.xlsx
 --atm-reference spot|futures        # default spot; 'futures' picks the ATM strike off the future, not spot
 --futures-key "NSE_FO|..."          # optional; pin one future. Omit to auto-roll the front month per day (upstox mode only)
@@ -202,7 +202,7 @@ Pass `--lot-size 0` (CLI) or leave lot size on auto (UI) to use this table autom
 
 ## How it works
 
-1. `bhav.data.upstox_client.UpstoxClient` wraps Upstox's 4 relevant endpoints: `historical-candle` (spot), `expired-instruments/expiries`, `expired-instruments/option/contract`, `expired-instruments/historical-candle` (expired option premiums).
+1. Provider clients implement the same candle/contract interface: `UpstoxClient` wraps Upstox's historical endpoints; experimental `IndstocksClient` uses INDstocks index-master, historical-candle, expired-expiries, expired-contracts and expired-candle endpoints. The Upstox client wraps: `historical-candle` (spot), `expired-instruments/expiries`, `expired-instruments/option/contract`, `expired-instruments/historical-candle` (expired option premiums).
 2. `bhav.data.cache.ParquetCache` caches every candle series to `~/.bhav/cache`, keyed by instrument + interval + date, always sorted ascending by timestamp.
 3. `bhav.engine.bar_engine.BarEngine` replays 1-minute bars in order, calling your strategy's lifecycle hooks, optionally preceded by `warmup_days` of no-op replay so lookback state is built before live trading starts.
 4. `bhav.engine.portfolio.Portfolio` tracks positions and realized trades, applying `bhav.engine.costs.IndianCostModel` on every fill.
