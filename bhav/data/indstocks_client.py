@@ -154,29 +154,127 @@ class IndstocksClient:
     def get_index_candles(
         self, instrument_key: str, interval: str, from_date: date, to_date: date
     ) -> list[list]:
-        # Active NSE/BSE derivative contracts use their security IDs directly.
-        # Spot indices still need to be resolved through the source=index master.
+        # Active contracts use security IDs; expired contracts use their stable
+        # trading symbols. Spot indices are resolved through source=index master.
         code = instrument_key.strip()
-        is_derivative = code.startswith(("NFO_", "BFO_"))
-        if not is_derivative:
-            code = self._index_code(instrument_key)
-
-        payload = self._json(
-            f"/market/historical/{interval}",
-            {
-                "scrip-codes": code,
-                "start_time": _epoch_ms(from_date),
-                "end_time": _epoch_ms(to_date + timedelta(days=1)),
-            },
+        is_active_derivative = code.startswith(("NFO_", "BFO_"))
+        is_expired_derivative = (
+            not is_active_derivative and code.endswith("FUT")
         )
+        if is_expired_derivative:
+            payload = self._json(
+                f"/market/historical/expired/{interval}",
+                {
+                    "trading-symbols": code,
+                    "start_time": _epoch_ms(from_date),
+                    "end_time": _epoch_ms(to_date + timedelta(days=1)),
+                    "segment": "BFO" if code.startswith(("SENSEX", "BANKEX")) else "NFO",
+                },
+            )
+        else:
+            if not is_active_derivative:
+                code = self._index_code(instrument_key)
+            payload = self._json(
+                f"/market/historical/{interval}",
+                {
+                    "scrip-codes": code,
+                    "start_time": _epoch_ms(from_date),
+                    "end_time": _epoch_ms(to_date + timedelta(days=1)),
+                },
+            )
+
         item = payload.get("data", {}).get(code)
         if item is None:
             errors = payload.get("errors", {})
-            instrument_type = "derivative" if is_derivative else "index"
+            instrument_type = (
+                "expired derivative" if is_expired_derivative
+                else ("derivative" if is_active_derivative else "index")
+            )
             raise IndstocksError(
                 f"No {instrument_type} candle data for {code}: {errors.get(code, errors)}"
             )
         return _candles_as_rows(item.get("candles"))
+
+    def get_futures_contracts(
+        self, underlying_key: str, start_date: date, end_date: date
+    ) -> list[tuple[date, str]]:
+        """Return dated NIFTY-style index futures keys for a historical roll.
+
+        Expired contracts are identified by trading_symbol; currently-trading
+        contracts use NFO_/BFO_ security IDs. We fetch a small expiry buffer
+        beyond end_date so the front-month resolver can select the next contract
+        when the last backtest day is near an expiry.
+        """
+        symbol = _underlying_symbol(underlying_key)
+        today = datetime.now(IST).date()
+        contracts: dict[date, str] = {}
+
+        expired_to = min(end_date + timedelta(days=45), today - timedelta(days=1))
+        if start_date <= expired_to:
+            page = 1
+            rows_seen = 0
+            while True:
+                payload = self._json(
+                    "/market/instruments/expired/search",
+                    {
+                        "underlying": symbol,
+                        "segment": "DERIVATIVE",
+                        "instrument_type": "FUTIDX",
+                        "expiry_from": start_date.isoformat(),
+                        "expiry_to": expired_to.isoformat(),
+                        "page": page,
+                        "page_size": 100,
+                    },
+                )
+                page_data = payload.get("data", {})
+                batch = page_data.get("instruments", [])
+                rows_seen += len(batch)
+                for item in batch:
+                    expiry_raw = item.get("expiry")
+                    trading_symbol = item.get("trading_symbol")
+                    if expiry_raw and trading_symbol:
+                        expiry = date.fromisoformat(expiry_raw)
+                        if expiry >= start_date:
+                            contracts[expiry] = trading_symbol
+                count = int(page_data.get("count", rows_seen))
+                if not batch or rows_seen >= count:
+                    break
+                page += 1
+
+        # Include active contracts, including the next expiry after end_date.
+        page = 1
+        while True:
+            payload = self._json(
+                "/market/instruments/search",
+                {
+                    "underlying": symbol,
+                    "segment": "DERIVATIVE",
+                    "instrument_type": "FUTIDX",
+                    "page": page,
+                    "page_size": 100,
+                },
+            )
+            page_data = payload.get("data", {})
+            batch = page_data.get("instruments", [])
+            for item in batch:
+                expiry_raw = item.get("expiry")
+                security_id = item.get("security_id")
+                if expiry_raw and security_id:
+                    expiry = date.fromisoformat(expiry_raw)
+                    if expiry >= start_date:
+                        prefix = "BFO" if symbol in ("SENSEX", "BANKEX", "SENSEX50") else "NFO"
+                        contracts[expiry] = f"{prefix}_{security_id}"
+            count = int(page_data.get("count", len(batch)))
+            if not batch or page * 100 >= count:
+                break
+            page += 1
+
+        if not contracts:
+            raise IndstocksError(
+                f"No {symbol} FUTIDX contracts found for backtest "
+                f"{start_date} to {end_date}"
+            )
+        return sorted((expiry, key) for expiry, key in contracts.items())
 
     def get_expired_expiries(self, underlying_key: str) -> list[date]:
         symbol = _underlying_symbol(underlying_key)

@@ -138,7 +138,13 @@ class BarEngine:
                         atm_ref = Context._price_at(futures, bar.timestamp)
                     atm_ref_source = (
                         "futures" if atm_ref is not None
-                        else ("spot_fallback" if self.cfg.atm_reference == "futures" else "spot")
+                        else ("futures_unavailable" if self.cfg.atm_reference == "futures" else "spot")
+                    )
+                    # Futures mode is strict: never silently select an ATM strike
+                    # from spot when the futures candle is missing at this timestamp.
+                    allow_new_orders = (
+                        not past_square_off
+                        and (self.cfg.atm_reference != "futures" or atm_ref is not None)
                     )
                     ctx = Context(
                         current_date=d,
@@ -148,7 +154,7 @@ class BarEngine:
                         portfolio=self.portfolio,
                         lot_size=lot_size,
                         is_warmup=is_warmup,
-                        allow_new_orders=not past_square_off,
+                        allow_new_orders=allow_new_orders,
                         atm_ref_price=atm_ref,
                         atm_ref_source=atm_ref_source,
                     )
